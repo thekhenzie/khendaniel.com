@@ -1,6 +1,6 @@
 // Builds khendaniel.com: writes the static HTML pages, blog posts, feed and sitemap into the repo root.
 // Usage (from the repo root):  node tools/build.js
-// Blog posts live in tools/posts/*.html: a few "key: value" lines (title, date, slug, optional order/archive), then "---", then the post HTML.
+// Blog posts live in tools/posts/*.html: a few "key: value" lines (title, date, slug, optional order/archive/hidden), then "---", then the post HTML.
 // Projects are listed in the P object below. Works on Node 8+ with no dependencies.
 var fs = require('fs');
 var path = require('path');
@@ -23,6 +23,7 @@ function page(o) {
   }).join('');
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     (o.verify ? '<meta name="google-site-verification" content="_u7mBJTDwpy3Pv_1j1sCDz5ir-Qv0wSiJ7YPj0urcC0">\n' : '') +
+    (o.noindex ? '<meta name="robots" content="noindex">\n' : '') +
     '<title>' + esc(title) + '</title>\n<meta name="description" content="' + esc(o.description) + '">\n' +
     '<meta name="theme-color" content="#2b6ff2">\n<link rel="canonical" href="' + SITE + o.path + '">\n<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/svg+xml" href="/favicon.svg">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n' +
     '<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(o.description) + '">\n<meta property="og:image" content="' + SITE + '/assets/img/photo-sunset.jpg">\n' +
@@ -99,13 +100,15 @@ var POSTS = fs.readdirSync(POST_DIR).filter(function (f) { return /\.html$/.test
   var body = parts.slice(1).join('\n---\n').trim();
   var text = plain(body);
   return { slug: meta.slug, date: meta.date, order: Number(meta.order || 0), title: esc(meta.title), body: body,
-    archive: meta.archive === 'true', summary: text.slice(0, 145).replace(/\s\S*$/, '') + '…' };
+    archive: meta.archive === 'true', hidden: meta.hidden === 'true', summary: text.slice(0, 145).replace(/\s\S*$/, '') + '…' };
 }).sort(function (a, b) {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
   return b.order - a.order;
 });
-var CURRENT = POSTS.filter(function (p) { return !p.archive; });
-var ARCHIVE = POSTS.filter(function (p) { return p.archive; });
+// Hidden posts still get a page at their address, but nothing links to them and search engines are asked to skip them.
+var VISIBLE = POSTS.filter(function (p) { return !p.hidden; });
+var CURRENT = VISIBLE.filter(function (p) { return !p.archive; });
+var ARCHIVE = VISIBLE.filter(function (p) { return p.archive; });
 function longDate(iso) {
   var M = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var d = iso.split('-').map(Number); return d[2] + ' ' + M[d[1] - 1] + ' ' + d[0];
@@ -137,15 +140,15 @@ write('index.html', page({
 '    <figure class="print c"><img src="/assets/img/photo-sky.jpg" alt=""><figcaption>blue hour</figcaption></figure>\n' +
 '    <span class="sticker">~10 yrs of shipping</span>\n  </div>\n</section>\n' +
 '<section aria-labelledby="built">\n  <div class="section-head"><div><h2 id="built">Things I’ve built</h2><p>Small tools for everyday problems, plus some client work.</p></div><a class="more" href="/projects/">All projects</a></div>\n' +
-cards(['guardhouse', 'pickems', 'bedfit', 'widget', 'greensun', 'seating']) + '\n</section>\n' +
+cards(['guardhouse', 'bedfit', 'habit', 'widget', 'greensun', 'seating']) + '\n</section>\n' +
 '<section class="lens" aria-labelledby="lens">\n  <div class="section-head"><div><h2 id="lens">Through my lens</h2><p>Manila skylines, sunsets and street scenes, mostly shot on my phone.</p></div><a class="more" href="https://photography.khendaniel.com">Full portfolio</a></div>\n' +
 '  <div class="photo-grid">\n' +
 [['photo-golden.jpg', 'wide', 'Golden hour over the skyline'], ['photo-escalator.jpg', 'tall', 'Blue-lit escalator'], ['photo-street-bw.jpg', '', 'Black and white street at night'],
  ['photo-lights.jpg', 'tall', 'Glowing lantern globes'], ['photo-night.jpg', '', 'City lights at night'], ['photo-skyline-dusk.jpg', 'wide', 'Skyline at dusk'], ['photo-window.jpg', '', 'City through tall windows']]
   .map(function (x) { return '    <figure' + (x[1] ? ' class="' + x[1] + '"' : '') + '><img src="/assets/img/' + x[0] + '" alt="' + x[2] + '" loading="lazy"></figure>'; }).join('\n') +
 '\n  </div>\n</section>\n' +
-'<section aria-labelledby="writing">\n  <div class="section-head"><div><h2 id="writing">Latest writing</h2><p>New posts, plus an archive from when I first put this site up in 2018.</p></div><a class="more" href="/blog/">All posts</a></div>\n' +
-postList(POSTS.slice(0, 3), true) + '\n</section>\n' + CONTACT
+'<section aria-labelledby="writing">\n  <div class="section-head"><div><h2 id="writing">Latest writing</h2><p>' + (CURRENT.length ? 'New posts, plus an archive from when I first put this site up in 2018.' : 'From when I first put this site up in 2018.') + '</p></div><a class="more" href="/blog/">All posts</a></div>\n' +
+postList(VISIBLE.slice(0, 3), true) + '\n</section>\n' + CONTACT
 }));
 
 /* ---------- Projects ---------- */
@@ -154,7 +157,7 @@ write('projects/index.html', page({
   description: 'Small tools, client work and experiments by Khen Daniel.',
   body:
 '<div class="page-hero"><h1>Projects<span>.</span></h1><p>Small tools I built for myself and the people around me, client sites, and older experiments. Most of the code is on <a href="https://github.com/thekhenzie" target="_blank" rel="noopener">GitHub</a>.</p></div>\n' +
-'<section aria-labelledby="t"><div class="section-head"><div><h2 id="t">Small tools</h2><p>Single-page apps. No sign-up, and your data stays in your browser.</p></div></div>\n' + cards(['pickems', 'bedfit', 'habit', 'widget']) + '\n</section>\n' +
+'<section aria-labelledby="t"><div class="section-head"><div><h2 id="t">Small tools</h2><p>Single-page apps. No sign-up, and your data stays in your browser.</p></div></div>\n' + cards(['bedfit', 'habit', 'widget']) + '\n</section>\n' +
 '<section aria-labelledby="c"><div class="section-head"><div><h2 id="c">Client work</h2></div></div>\n' + cards(['guardhouse', 'greensun', 'envel']) + '\n<div style="height:16px"></div>\n' + rows(['party', 'resort']) + '\n</section>\n' +
 '<section aria-labelledby="p"><div class="section-head"><div><h2 id="p">Personal</h2></div></div>\n' + cards(['seating', 'valentine', 'photo']) + '\n<div style="height:16px"></div>\n' + rows(['pokemon']) + '\n</section>\n' +
 '<section aria-labelledby="o"><div class="section-head"><div><h2 id="o">Older experiments</h2><p>Things I made while learning, from 2017 to 2019.</p></div></div>\n' + rows(['reddit', 'tesseract', 'lotto', 'quora']) + '\n</section>\n' + CONTACT
@@ -168,7 +171,7 @@ write('about/index.html', page({
 '<div class="page-hero"><h1>About me<span>.</span></h1></div>\n<div class="about">\n<div class="prose">\n' +
 '<p>I’m <strong>Khen Daniel</strong> (Harold Khen Daniel Baniqued on paper, but Khen is fine), a software engineer from the Philippines with about ten years of experience.</p>\n' +
 '<p>I’m currently at <strong>GuardHouse</strong>, where I build workforce management software for security companies in Australia and the UK.</p>\n' +
-'<p>Outside work I like building small, single-page tools for myself and the people around me: a 3D bed planner when we were rearranging furniture, a seating planner for our wedding, a pick board for League of Legends Worlds. They’re all on the <a href="/projects/">projects page</a>.</p>\n' +
+'<p>Outside work I like building small, single-page tools for myself and the people around me: a 3D bed planner when we were rearranging furniture and a seating planner for our wedding. They’re all on the <a href="/projects/">projects page</a>.</p>\n' +
 '<p>I also take photos, mostly of Manila’s skyline, sunsets and streets. Some of them are on this site, and more are in my <a href="https://photography.khendaniel.com">photography portfolio</a>.</p>\n' +
 '<h2>Get in touch</h2>\n<p>The best way to reach me is email: <a href="mailto:' + EMAIL + '">' + EMAIL + '</a>.</p>\n' +
 '<h2>This site</h2>\n<p>Plain HTML and CSS with no framework, hosted on GitHub Pages. The source is on <a href="https://github.com/thekhenzie/khendaniel.com" target="_blank" rel="noopener">GitHub</a>. The code is <a href="https://thekhenzie.mit-license.org" target="_blank" rel="noopener">MIT licensed</a>, and the words and photos are mine.</p>\n</div>\n' +
@@ -178,15 +181,16 @@ write('about/index.html', page({
 
 /* ---------- Blog ---------- */
 write('blog/index.html', page({
-  path: '/blog/', title: 'Blog', nav: 'Blog', description: 'Posts by Khen Daniel about building things, League of Legends, and the occasional life update.',
-  body: '<div class="page-hero"><h1>Blog<span>.</span></h1><p>Notes on things I build, League of Legends, and whatever else is on my mind.</p></div>\n' +
-    '<section aria-labelledby="y2026" style="padding-top:24px"><div class="section-head"><div><h2 id="y2026">2026</h2></div></div>\n' + postList(CURRENT, true) + '\n</section>\n' +
+  path: '/blog/', title: 'Blog', nav: 'Blog', description: 'Posts by Khen Daniel about building things and the occasional life update.',
+  body: '<div class="page-hero"><h1>Blog<span>.</span></h1><p>Notes on things I build, and whatever else is on my mind.</p></div>\n' +
+    (CURRENT.length ? '<section aria-labelledby="y2026" style="padding-top:24px"><div class="section-head"><div><h2 id="y2026">2026</h2></div></div>\n' + postList(CURRENT, true) + '\n</section>\n' : '') +
     '<section aria-labelledby="arc"><div class="section-head"><div><h2 id="arc">Archive (2018)</h2><p>What I wrote when I first put this site up. Kept as it was, so some of it is out of date.</p></div></div>\n' + postList(ARCHIVE, true) + '\n</section>'
 }));
-POSTS.forEach(function (p, i) {
-  var newer = POSTS[i - 1], older = POSTS[i + 1];
+POSTS.forEach(function (p) {
+  var i = VISIBLE.indexOf(p);
+  var newer = i < 0 ? null : VISIBLE[i - 1], older = i < 0 ? null : VISIBLE[i + 1];
   write('blog/' + p.slug + '/index.html', page({
-    path: '/blog/' + p.slug + '/', title: p.title.replace(/<[^>]+>/g, ''), nav: 'Blog', description: p.summary,
+    path: '/blog/' + p.slug + '/', title: p.title.replace(/<[^>]+>/g, ''), nav: 'Blog', description: p.summary, noindex: p.hidden,
     body: '<article class="post">\n' + (p.archive ? '<p class="archive-note">From the 2018 archive</p>\n' : '') + '<h1>' + p.title + '</h1><time datetime="' + p.date + '">' + longDate(p.date) + '</time>\n' +
       '<div class="prose">\n' + p.body + '\n</div>\n<nav class="post-foot" aria-label="More posts">' +
       (older ? '<a href="/blog/' + older.slug + '/">← ' + older.title + '</a>' : '<span></span>') +
@@ -207,11 +211,11 @@ function redirect(to) {
 write('ama/index.html', redirect('https://github.com/thekhenzie/ama/'));
 write('blog/archives/index.html', redirect('/blog/'));
 write('blog/feed.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n<channel>\n<title>Khen Daniel</title>\n<link>' + SITE + '/blog/</link>\n<description>Posts by Khen Daniel</description>\n' +
-  POSTS.map(function (p) {
+  VISIBLE.map(function (p) {
     return '<item><title>' + esc(p.title.replace(/<[^>]+>/g, '')) + '</title><link>' + SITE + '/blog/' + p.slug + '/</link><guid>' + SITE + '/blog/' + p.slug + '/</guid>' +
       '<pubDate>' + new Date(p.date + 'T00:00:00Z').toUTCString() + '</pubDate><description>' + esc(p.summary) + '</description></item>';
   }).join('\n') + '\n</channel>\n</rss>\n');
-var urls = ['/', '/projects/', '/about/', '/blog/'].concat(POSTS.map(function (p) { return '/blog/' + p.slug + '/'; }));
+var urls = ['/', '/projects/', '/about/', '/blog/'].concat(VISIBLE.map(function (p) { return '/blog/' + p.slug + '/'; }));
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map(function (u) { return '  <url><loc>' + SITE + u + '</loc></url>'; }).join('\n') + '\n</urlset>\n');
 write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: ' + SITE + '/sitemap.xml\n');
 write('CNAME', 'khendaniel.com\n');

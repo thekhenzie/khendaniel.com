@@ -26,6 +26,7 @@ My personal site: **https://khendaniel.com**. It's plain HTML and CSS, served by
 
    - The post is published at `/blog/<slug>/`.
    - Add `archive: true` only for old posts that belong in the 2018 archive.
+   - Add `hidden: true` to keep a post's page up but take it off the blog list, home page, feed and sitemap.
    - If two posts share a date, add `order: 2` to the one that should come first.
 
 2. Build and push:
